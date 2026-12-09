@@ -16,12 +16,13 @@ button:focus-visible{outline:3px solid #de9d46;outline-offset:3px}
 .progress{height:10px;background:#e5ebdf;border-radius:12px;margin:13px 0 22px;overflow:hidden}.progress>div{height:100%;background:#85ae91}
 .cards,.pairgrid{display:grid;gap:9px;margin:18px 0}.cards{grid-template-columns:repeat(3,minmax(0,1fr))}.pairgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
 .tile{border:2px solid #deead9;background:#f1f6ed;border-radius:17px;min-height:90px;font-size:40px;display:flex;align-items:center;justify-content:center;padding:4px;user-select:none}.pairgrid .tile{font-size:32px;min-height:72px}.tile.hidden{background:#e5eedf}.tile.selected{border-color:#52946e;background:#e1f0e4}.tile:disabled{opacity:1}
+.choices{grid-template-columns:repeat(4,minmax(0,1fr))}.choices .tile{font-size:32px;min-height:62px}
 .info{background:#eff5e9;color:#507058;padding:13px;border-radius:14px;margin:13px 0;line-height:1.5}
 .reward{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:20px 0}.reward button{font-size:41px;border-radius:17px;border:2px solid #dbe7d7;background:#f3f6ef;padding:12px}
 .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}.stat{background:#eef4e9;border-radius:15px;padding:13px}.stat b{font-size:24px;display:block;margin-top:4px}.stat .small{font-size:12px}
 .bargraph{display:flex;align-items:flex-end;gap:8px;height:145px;border-bottom:1px solid #d6e2d6;padding:8px 0 0;margin:15px 0 30px}.barcol{height:100%;flex:1;display:flex;align-items:center;justify-content:flex-end;flex-direction:column;position:relative}.bar{width:65%;max-width:35px;min-height:3px;background:#84b293;border-radius:7px 7px 0 0}.barlabel{position:absolute;top:calc(100% + 5px);font-size:12px;color:#6b7a6d}.history{padding:0;list-style:none}.history li{border-bottom:1px solid #e4e9e0;padding:12px 0;line-height:1.5}
 .footer{margin:26px 0 12px;display:flex;justify-content:center;gap:6px;flex-wrap:wrap}.footer button{border:0;background:none;color:#53735a;text-decoration:underline;padding:10px}.note{font-size:12px;line-height:1.5;color:#718474}
-@media(max-width:390px){.tile{font-size:34px;min-height:78px}.pairgrid{gap:6px}.pairgrid .tile{font-size:27px;min-height:62px}.cards{gap:6px}.panel{padding:20px 14px}}
+@media(max-width:390px){.tile{font-size:34px;min-height:78px}.pairgrid{gap:6px}.pairgrid .tile{font-size:27px;min-height:62px}.cards{gap:6px}.panel{padding:20px 14px}.choices .tile{font-size:27px;min-height:58px}}
 </style></head><body>
 <main><div class="top"><div><div class="brand">🌷 Мамин сад</div><div class="sub">Маленькая радость каждый день</div></div><div id="count" class="pill"></div></div><div id="app"></div>
 <nav class="footer"><button id="home">В сад</button><button id="stats">История занятий</button><button id="export">Сохранить историю</button></nav>
@@ -30,6 +31,40 @@ button:focus-visible{outline:3px solid #de9d46;outline-offset:3px}
 (()=>{
 "use strict";
 const KEY="mamin-sad-v2",OLD="mamin-sad-v1";
+// Картинки для поиска пропавшей, лишние варианты, пары, картинки для запоминания, лишние варианты.
+const LEVELS = [
+  [3, 1, 2, 2, 2], // 1
+  [4, 1, 2, 2, 2],
+  [4, 1, 3, 2, 2],
+  [4, 1, 3, 2, 3],
+  [4, 2, 3, 2, 3], // 5
+  [4, 2, 3, 3, 3],
+  [4, 2, 4, 3, 3],
+  [5, 2, 4, 3, 3],
+  [5, 2, 4, 3, 4],
+  [5, 3, 4, 3, 4], // 10
+  [5, 3, 5, 3, 4],
+  [5, 3, 5, 4, 4],
+  [6, 3, 5, 4, 4],
+  [6, 3, 5, 4, 5],
+  [6, 3, 6, 4, 5], // 15
+  [6, 4, 6, 4, 5],
+  [6, 4, 6, 5, 5],
+  [7, 4, 6, 5, 5],
+  [7, 4, 7, 5, 5],
+  [7, 4, 7, 5, 6], // 20
+  [7, 5, 7, 5, 6],
+  [7, 5, 7, 6, 6],
+  [7, 5, 8, 6, 6],
+  [7, 5, 8, 6, 7],
+  [8, 5, 8, 6, 7], // 25
+  [8, 6, 8, 6, 7],
+  [8, 6, 8, 7, 7],
+  [8, 6, 9, 7, 7],
+  [8, 6, 9, 7, 8],
+  [8, 7, 9, 7, 8]  // 30
+];
+const LEVEL_COUNT = LEVELS.length;
 const ICONS=["🍎","🦋","🌻","🍐","🍓","🍄","🐞","🍋","🪻","🥕","🐝","🌰","🍒","🫐","🌼","🍑","🍀","🦊","🐈","🥝"];
 const FLOWERS=["🌷","🌻","🌼","🌸","🪻","🌺","💐"];
 const MESSAGES=[
@@ -61,34 +96,157 @@ const pad=n=>String(n).padStart(2,"0");
 function localDay(d=new Date()){return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())}
 function safe(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function load(){let old={};try{old=JSON.parse(localStorage.getItem(OLD)||"{}")||{}}catch(e){}
-try{let v=JSON.parse(localStorage.getItem(KEY)||"null");if(v&&Array.isArray(v.sessions)&&Array.isArray(v.flowers)){v.level=Math.max(1,Math.min(30,Number(v.level)||1));return v}}catch(e){}
+try{let v=JSON.parse(localStorage.getItem(KEY)||"null");if(v&&Array.isArray(v.sessions)&&Array.isArray(v.flowers)){v.level=Math.max(1,Math.min(LEVEL_COUNT,Math.trunc(Number(v.level))||1));return v}}catch(e){}
 return{sessions:Array.isArray(old.sessions)?old.sessions:[],flowers:Array.isArray(old.flowers)?old.flowers:[],level:1,active:null,messageIndex:0}}
 let state=load(),screen="home";
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state));return true}catch(e){console.warn("Не удалось сохранить прогресс",e);return false}}
 function scene(){return '<div class="scene"><span class="sun">☀️</span><span class="hedgehog" role="img" aria-label="Ёжик">🦔</span><div class="flowers">'+state.flowers.slice(-12).join(" ")+"</div></div>"}
 function panel(markup){app.innerHTML=markup;$("count").textContent="🌼 "+state.flowers.length+" цветов"}
-function track(){return '<div class="track" aria-label="Путь из тридцати уровней">'+Array.from({length:30},(_,i)=>'<span title="Уровень '+(i+1)+'" class="'+(i+1<state.level?"passed":i+1===state.level?"current":"")+'"></span>').join("")+"</div>"}
-function difficulty(level){let tier=Math.floor((level-1)/5);return{vanish:Math.min(6,3+Math.floor((tier+1)/2)),pairs:Math.min(5,2+Math.floor(tier/2)),remember:Math.min(4,2+Math.floor((tier+2)/3))}}
+function gardenComplete(){
+  return state.sessions.some(session => session.level === LEVEL_COUNT);
+}
+function track(){
+  const finished = gardenComplete();
+  const marks = Array.from({length: LEVEL_COUNT}, (_, i) => {
+    const level = i + 1;
+    const status = finished || level < state.level ? "passed" : level === state.level ? "current" : "";
+    return '<span title="Уровень ' + level + '" class="' + status + '"></span>';
+  });
+  return '<div class="track" aria-label="Путь по уровням">' + marks.join("") + '</div>';
+}
+function difficulty(level){
+  const [vanish, vanishExtras, pairs, remember, rememberExtras] = LEVELS[level - 1];
+  return {vanish, vanishExtras, pairs, remember, rememberExtras};
+}
 function greeting(){return MESSAGES[(state.messageIndex||0)%MESSAGES.length]}
-function home(){screen="home";panel(scene()+'<section class="panel"><div class="row"><span class="level">🌱 Уровень '+state.level+' из 30</span><span class="small">Без спешки</span></div>'+track()+'<h1>Как хорошо, что ты пришла!</h1><p>Ёжик приготовил три маленькие игры. Можно делать паузы и возвращаться когда удобно.</p><div class="info">'+(state.active?"У тебя есть незаконченная игра. Продолжим с того же места?":"С каждым пройденным уровнем сад будет расцветать.")+'</div><button class="btn" id="start">'+(state.active?"🌿 Продолжить с того же места":"🌿 Начать уровень")+'</button><div class="message">💌 Привет от сына: '+safe(greeting())+'</div></section>');$("start").onclick=()=>state.active?resume():start()}
+function home(){
+  screen = "home";
+  const finished = gardenComplete();
+  let info = "С каждым пройденным уровнем сад будет расцветать.";
+  let action = "🌿 Начать уровень";
+  if (state.active) {
+    info = "У тебя есть незаконченная игра. Продолжим с того же места?";
+    action = "🌿 Продолжить с того же места";
+  } else if (finished) {
+    info = "Все " + LEVEL_COUNT + " уровней пройдены!";
+    action = "🌿 Повторить последний уровень";
+  }
+  const badge = finished ? "🌷 Сад расцвёл" : "🌱 Уровень " + state.level + " из " + LEVEL_COUNT;
+  panel(scene() + '<section class="panel"><div class="row"><span class="level">' + badge +
+    '</span><span class="small">Без спешки</span></div>' + track() +
+    '<h1>Как хорошо, что ты пришла!</h1><p>Ёжик приготовил три маленькие игры. Можно делать паузы и возвращаться когда удобно.</p>' +
+    '<div class="info">' + info + '</div><button class="btn" id="start">' + action +
+    '</button><div class="message">💌 Привет от сына: ' + safe(greeting()) + '</div></section>');
+  $("start").onclick = () => state.active ? resume() : start();
+}
 function start(){state.active={level:state.level,started:new Date().toISOString(),stage:0,results:[],hints:0,interlude:false,game:null};initGame();save();resume()}
-function initGame(){let a=state.active,d=difficulty(a.level);if(a.stage===0){let objs=sample(ICONS,d.vanish);a.game={phase:"look",objs,gone:Math.floor(Math.random()*objs.length),tries:0,hints:0}}
-else if(a.stage===1){let symbols=sample(ICONS,d.pairs);a.game={deck:shuffle([...symbols,...symbols]).map(value=>({value,matched:false})),open:[],phase:"play",tries:0,hints:0}}
-else if(a.stage===2){let chosen=sample(ICONS,d.remember);a.game={chosen,options:shuffle([...chosen,...sample(ICONS.filter(x=>!chosen.includes(x)),d.remember)]),selected:[],phase:"look",tries:0,hints:0}}
-else a.game=null}
-function progress(){let a=state.active;return '<div class="row"><span class="level">Уровень '+a.level+'/30</span><span class="small">Игра '+Math.min(3,a.stage+1)+' из 3</span></div><div class="progress"><div style="width:'+(a.stage/3*100)+'%"></div></div>'}
+function initGame(){
+  const a = state.active;
+  if (a.stage >= 3) {
+    a.game = null;
+    return;
+  }
+  const d = difficulty(a.level);
+  if (a.stage === 0) {
+    const objs = sample(ICONS, d.vanish);
+    const extras = sample(ICONS.filter(icon => !objs.includes(icon)), d.vanishExtras);
+    a.game = {
+      phase: "look", objs, gone: Math.floor(Math.random() * objs.length),
+      options: shuffle([...objs, ...extras]), tries: 0, hints: 0
+    };
+  } else if (a.stage === 1) {
+    const symbols = sample(ICONS, d.pairs);
+    const deck = shuffle([...symbols, ...symbols]).map(value => ({value, matched: false}));
+    a.game = {deck, open: [], phase: "play", tries: 0, hints: 0};
+  } else {
+    const chosen = sample(ICONS, d.remember);
+    const extras = sample(ICONS.filter(icon => !chosen.includes(icon)), d.rememberExtras);
+    a.game = {
+      chosen, options: shuffle([...chosen, ...extras]), selected: [],
+      phase: "look", tries: 0, hints: 0
+    };
+  }
+}
+function progress(){let a=state.active;return '<div class="row"><span class="level">Уровень '+a.level+'/'+LEVEL_COUNT+'</span><span class="small">Игра '+Math.min(3,a.stage+1)+' из 3</span></div><div class="progress"><div style="width:'+(a.stage/3*100)+'%"></div></div>'}
 function resume(){let a=state.active;if(!a)return home();if(a.interlude)return interlude();if(a.stage===0)return vanish();if(a.stage===1)return pairs();if(a.stage===2)return remember();return reward()}
 function complete(name,g){let a=state.active;a.results.push({game:name,correct:true,tries:g.tries,hints:g.hints});a.hints+=g.hints;a.stage++;a.interlude=true;initGame();save();interlude()}
 function interlude(){screen="interlude";panel(scene()+'<section class="panel"><h2>Хорошо получилось! 🌼</h2><p>Можно немного отдохнуть. Всё сохранено — продолжить можно и позже.</p><button id="continue" class="btn">Продолжить</button></section>');$("continue").onclick=()=>{state.active.interlude=false;save();resume()}}
-function vanish(){screen="vanish";let g=state.active.game;panel('<section class="panel">'+progress()+'<h2>'+(g.phase==="look"?"Посмотри на картинки":"Что исчезло?")+'</h2><p>'+(g.phase==="look"?"Рассмотри картинки и нажми кнопку, когда будешь готова.":"Выбери картинку, которая исчезла.")+'</p><div class="cards">'+g.objs.map((x,i)=>'<div class="tile">'+(g.phase==="answer"&&i===g.gone?"❔":x)+'</div>').join("")+'</div>'+(g.phase==="look"?'<button id="ready" class="btn">Я запомнила</button>':'<div class="cards">'+g.objs.map((x,i)=>'<button class="tile" data-vanish="'+i+'" aria-label="Выбрать '+x+'">'+x+'</button>').join("")+'</div><button id="hint" class="btn secondary">Показать ещё раз</button>')+'<div class="info" aria-live="polite">Можно пробовать столько раз, сколько нужно.</div></section>');if(g.phase==="look"){$("ready").onclick=()=>{g.phase="answer";save();vanish()}}else{document.querySelectorAll("[data-vanish]").forEach(b=>b.onclick=()=>{g.tries++;if(Number(b.dataset.vanish)===g.gone)complete("Что исчезло?",g);else{g.hints++;g.phase="look";save();vanish()}});$("hint").onclick=()=>{g.hints++;g.phase="look";save();vanish()}}}
+function vanish(){
+  screen = "vanish";
+  const g = state.active.game;
+  const looking = g.phase === "look";
+  // Сохранённые игры до обновления продолжаются с прежними вариантами ответа.
+  const options = g.options || g.objs;
+  const cards = g.objs.map((icon, index) =>
+    '<div class="tile">' + (!looking && index === g.gone ? "❔" : icon) + '</div>'
+  );
+  const answer = looking
+    ? '<button id="ready" class="btn">Я запомнила</button>'
+    : '<div class="cards choices">' + options.map((icon, index) =>
+      '<button class="tile" data-vanish="' + index + '" aria-label="Выбрать ' + icon + '">' + icon + '</button>'
+    ).join("") + '</div><button id="hint" class="btn secondary">Показать ещё раз</button>';
+  panel('<section class="panel">' + progress() + '<h2>' +
+    (looking ? "Посмотри на картинки" : "Что исчезло?") + '</h2><p>' +
+    (looking ? "Рассмотри картинки и нажми кнопку, когда будешь готова." : "Выбери картинку, которая исчезла.") +
+    '</p><div class="cards">' + cards.join("") + '</div>' + answer +
+    '<div class="info" aria-live="polite">Можно пробовать столько раз, сколько нужно.</div></section>');
+  if (looking) {
+    $("ready").onclick = () => {
+      g.phase = "answer";
+      save();
+      vanish();
+    };
+    return;
+  }
+  const showAgain = () => {
+    g.hints++;
+    g.phase = "look";
+    save();
+    vanish();
+  };
+  document.querySelectorAll("[data-vanish]").forEach(button => {
+    button.onclick = () => {
+      g.tries++;
+      if (options[Number(button.dataset.vanish)] === g.objs[g.gone]) {
+        complete("Что исчезло?", g);
+      } else {
+        showAgain();
+      }
+    };
+  });
+  $("hint").onclick = showAgain;
+}
 function pairs(){screen="pairs";let g=state.active.game;if(!g||!Array.isArray(g.deck)||g.deck.length===0)return repairStage();if(!Array.isArray(g.open))g.open=[];if(!["play","previewAll","previewMismatch"].includes(g.phase))g.phase="play";if(g.phase!=="play")return pairPreview();panel('<section class="panel">'+progress()+'<h2>Найди пару</h2><p>Открывай картинки по одной и ищи одинаковые.</p><div class="pairgrid">'+g.deck.map((x,i)=>'<button class="tile '+(x.matched||g.open.includes(i)?"":"hidden")+'" data-pair="'+i+'" '+(x.matched?"disabled":"")+' aria-label="Карточка '+(i+1)+'">'+(x.matched||g.open.includes(i)?x.value:"🌿")+'</button>').join("")+'</div><div class="info">Найдено пар: '+g.deck.filter(x=>x.matched).length/2+' из '+g.deck.length/2+'</div><button class="btn secondary" id="showall">Показать картинки</button></section>');document.querySelectorAll("[data-pair]").forEach(b=>b.onclick=()=>{let i=Number(b.dataset.pair);if(g.deck[i].matched||g.open.includes(i))return;g.open.push(i);g.tries++;if(g.open.length===2){let [a,c]=g.open;if(g.deck[a].value===g.deck[c].value){g.deck[a].matched=true;g.deck[c].matched=true;g.open=[];if(g.deck.every(x=>x.matched))return complete("Найди пару",g)}else{g.hints++;g.phase="previewMismatch"}}save();pairs()});$("showall").onclick=()=>{g.hints++;g.phase="previewAll";save();pairs()}}
 function continuePairs(){if(!state.active||state.active.stage!==1)return home();let g=state.active.game;if(!g||!Array.isArray(g.deck))return repairStage();g.open=[];g.phase="play";save();pairs()}
 function pairPreview(){screen="pairs";let g=state.active.game,all=g.phase==="previewAll",shown=all?g.deck.map((_,i)=>i):Array.isArray(g.open)?g.open:[];panel('<section class="panel">'+progress()+'<h2>Посмотри на картинки</h2><p>Запоминай спокойно. Когда будешь готова, продолжим.</p><div class="pairgrid">'+g.deck.map((x,i)=>'<div class="tile">'+(x.matched||shown.includes(i)?x.value:"🌿")+'</div>').join("")+'</div><button type="button" class="btn" id="backcards">Вернуться к карточкам</button></section>')}
 function repairStage(){if(!state.active)return home();state.active.interlude=false;initGame();save();resume()}
 function remember(){screen="remember";let g=state.active.game;panel('<section class="panel">'+progress()+'<h2>'+(g.phase==="look"?"Запомни картинки":"Какие картинки ты видела?")+'</h2><p>'+(g.phase==="look"?"Посмотри внимательно, а потом нажми кнопку.":"Выбери те картинки, которые были показаны.")+'</p>'+(g.phase==="look"?'<div class="cards">'+g.chosen.map(x=>'<div class="tile">'+x+'</div>').join("")+'</div><button class="btn" id="ready">Я запомнила</button>':'<div class="cards">'+g.options.map((x,i)=>'<button class="tile '+(g.selected.includes(x)?"selected":"")+'" data-opt="'+i+'">'+x+'</button>').join("")+'</div><button class="btn" id="check" '+(g.selected.length===g.chosen.length?"":"disabled")+'>Готово</button><button class="btn secondary" id="hint">Посмотреть ещё раз</button>')+'<div class="info">У тебя есть столько времени, сколько нужно.</div></section>');if(g.phase==="look"){$("ready").onclick=()=>{g.phase="answer";save();remember()}}else{document.querySelectorAll("[data-opt]").forEach(b=>b.onclick=()=>{let x=g.options[Number(b.dataset.opt)];g.selected=g.selected.includes(x)?g.selected.filter(v=>v!==x):g.selected.length<g.chosen.length?[...g.selected,x]:[...g.selected.slice(1),x];save();remember()});$("check").onclick=()=>{g.tries++;if(g.selected.every(x=>g.chosen.includes(x)))complete("Запомни картинки",g);else{g.hints++;g.phase="look";g.selected=[];save();remember()}};$("hint").onclick=()=>{g.hints++;g.phase="look";g.selected=[];save();remember()}}}
 function reward(){screen="reward";panel(scene()+'<section class="panel"><span class="level">Уровень '+state.active.level+' завершён! 🌷</span><h1>Выбери цветок для сада</h1><p>Пусть он растёт рядом с ёжиком.</p><div class="reward">'+FLOWERS.map((f,i)=>'<button data-flower="'+i+'" aria-label="Посадить цветок '+f+'">'+f+'</button>').join("")+'</div></section>');document.querySelectorAll("[data-flower]").forEach(b=>b.onclick=()=>finish(FLOWERS[Number(b.dataset.flower)]))}
-function finish(f){let a=state.active;if(!a)return home();let now=new Date(),seconds=Math.max(0,Math.round((now-new Date(a.started))/1000));state.flowers.push(f);state.sessions.push({date:localDay(),started:a.started,ended:now.toISOString(),durationSeconds:seconds,results:a.results,hints:a.hints,flower:f,level:a.level});if(a.level<30)state.level=a.level+1;state.active=null;state.messageIndex=(state.messageIndex+1)%MESSAGES.length;save();screen="done";panel(scene()+'<section class="panel"><h1>Как красиво! '+f+'</h1><p>Спасибо, что заглянула. В сад можно возвращаться в любой день.</p><div class="message">💌 Привет от сына: '+safe(greeting())+'</div><button class="btn" id="done">Вернуться в сад</button></section>');$("done").onclick=home}
-function stats(){screen="stats";let ss=[...state.sessions].reverse(),days=new Set(ss.map(x=>x.date)).size,minutes=Math.round(ss.reduce((sum,s)=>sum+(s.durationSeconds||0),0)/60);let week=Array.from({length:7},(_,i)=>{let d=new Date();d.setDate(d.getDate()-6+i);let key=localDay(d);return {label:d.toLocaleDateString("ru-RU",{weekday:"short"}),minutes:ss.filter(s=>s.date===key).reduce((n,s)=>n+(s.durationSeconds||0)/60,0)}});let high=Math.max(3,...week.map(w=>w.minutes));let levels=new Set(ss.filter(s=>Number.isInteger(s.level)).map(s=>s.level)).size;panel('<section class="panel"><h1>Как растёт сад 🌷</h1><p>Здесь отображается игровая активность, а не медицинская оценка.</p><div class="stats"><div class="stat"><span class="small">Пройдено уровней</span><b>'+levels+'/30</b></div><div class="stat"><span class="small">Дней с занятиями</span><b>'+days+'</b></div><div class="stat"><span class="small">Всего минут</span><b>'+minutes+'</b></div><div class="stat"><span class="small">Цветов</span><b>'+state.flowers.length+'</b></div></div><h2 style="margin-top:25px">Последние 7 дней</h2><div class="bargraph" role="img" aria-label="Длительность занятий за семь дней">'+week.map(w=>'<div class="barcol" title="'+w.label+': '+Math.round(w.minutes)+' мин"><div class="bar" style="height:'+(w.minutes?Math.max(4,Math.round(w.minutes/high*100)):2)+'%"></div><span class="barlabel">'+w.label+'</span></div>').join("")+'</div><p class="small">Высота столбиков — минуты игры. Дни без занятий — просто паузы.</p><h2>Дорога через сад</h2>'+track()+'<h2>Хронология</h2>'+(ss.length?'<ul class="history">'+ss.slice(0,50).map(s=>'<li><b>'+new Date(s.started).toLocaleDateString("ru-RU")+'</b> · '+(s.level?"уровень "+s.level+" · ":"")+safe(s.flower||"🌷")+'<div class="small">'+(s.results||[]).length+' игры · '+(s.hints||0)+' подсказок · '+Math.max(1,Math.round((s.durationSeconds||0)/60))+' мин</div></li>').join("")+'</ul>':'<p>Пока занятий нет. Первый цветок уже ждёт!</p>')+'<button class="btn secondary" id="back">В сад</button></section>');$("back").onclick=home}
+function finish(flower){
+  const a = state.active;
+  if (!a) return home();
+  const now = new Date();
+  const seconds = Math.max(0, Math.round((now - new Date(a.started)) / 1000));
+  const finalLevel = a.level === LEVEL_COUNT;
+  state.flowers.push(flower);
+  state.sessions.push({
+    date: localDay(), started: a.started, ended: now.toISOString(), durationSeconds: seconds,
+    results: a.results, hints: a.hints, flower, level: a.level
+  });
+  if (!finalLevel) state.level = a.level + 1;
+  state.active = null;
+  state.messageIndex = ((state.messageIndex || 0) + 1) % MESSAGES.length;
+  save();
+  screen = "done";
+  const message = finalLevel
+    ? "Ты прошла все " + LEVEL_COUNT + " уровней. В сад можно возвращаться в любой день."
+    : "Спасибо, что заглянула. В сад можно возвращаться в любой день.";
+  panel(scene() + '<section class="panel"><h1>Как красиво! ' + flower + '</h1><p>' +
+    message + '</p><div class="message">💌 Привет от сына: ' + safe(greeting()) +
+    '</div><button class="btn" id="done">Вернуться в сад</button></section>');
+  $("done").onclick = home;
+}
+function stats(){screen="stats";let ss=[...state.sessions].reverse(),days=new Set(ss.map(x=>x.date)).size,minutes=Math.round(ss.reduce((sum,s)=>sum+(s.durationSeconds||0),0)/60);let week=Array.from({length:7},(_,i)=>{let d=new Date();d.setDate(d.getDate()-6+i);let key=localDay(d);return {label:d.toLocaleDateString("ru-RU",{weekday:"short"}),minutes:ss.filter(s=>s.date===key).reduce((n,s)=>n+(s.durationSeconds||0)/60,0)}});let high=Math.max(3,...week.map(w=>w.minutes));let levels=new Set(ss.filter(s=>Number.isInteger(s.level)).map(s=>s.level)).size;panel('<section class="panel"><h1>Как растёт сад 🌷</h1><p>Здесь отображается игровая активность, а не медицинская оценка.</p><div class="stats"><div class="stat"><span class="small">Пройдено уровней</span><b>'+levels+'/'+LEVEL_COUNT+'</b></div><div class="stat"><span class="small">Дней с занятиями</span><b>'+days+'</b></div><div class="stat"><span class="small">Всего минут</span><b>'+minutes+'</b></div><div class="stat"><span class="small">Цветов</span><b>'+state.flowers.length+'</b></div></div><h2 style="margin-top:25px">Последние 7 дней</h2><div class="bargraph" role="img" aria-label="Длительность занятий за семь дней">'+week.map(w=>'<div class="barcol" title="'+w.label+': '+Math.round(w.minutes)+' мин"><div class="bar" style="height:'+(w.minutes?Math.max(4,Math.round(w.minutes/high*100)):2)+'%"></div><span class="barlabel">'+w.label+'</span></div>').join("")+'</div><p class="small">Высота столбиков — минуты игры. Дни без занятий — просто паузы.</p><h2>Дорога через сад</h2>'+track()+'<h2>Хронология</h2>'+(ss.length?'<ul class="history">'+ss.slice(0,50).map(s=>'<li><b>'+new Date(s.started).toLocaleDateString("ru-RU")+'</b> · '+(s.level?"уровень "+s.level+" · ":"")+safe(s.flower||"🌷")+'<div class="small">'+(s.results||[]).length+' игры · '+(s.hints||0)+' подсказок · '+Math.max(1,Math.round((s.durationSeconds||0)/60))+' мин</div></li>').join("")+'</ul>':'<p>Пока занятий нет. Первый цветок уже ждёт!</p>')+'<button class="btn secondary" id="back">В сад</button></section>');$("back").onclick=home}
 function exportData(){let blob=new Blob([JSON.stringify({schemaVersion:2,exportedAt:new Date().toISOString(),...state},null,2)],{type:"application/json"}),link=document.createElement("a");link.href=URL.createObjectURL(blob);link.download="mamin-sad-history.json";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)}
 // Делегируем критический переход: работает и после перерисовки, и после повторного открытия страницы.
 document.addEventListener("click",event=>{let button=event.target.closest&&event.target.closest("#backcards");if(!button)return;event.preventDefault();continuePairs()},true);
